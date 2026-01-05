@@ -1,0 +1,478 @@
+html_code = """
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Eurocode 7 Shallow Foundation Calculator</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f4f9; color: #333; margin: 0; padding: 20px; }
+        .container { max-width: 1200px; margin: 0 auto; display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        h1 { grid-column: 1 / -1; text-align: center; color: #2c3e50; }
+        .panel { background: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+        .input-group { margin-bottom: 15px; }
+        .input-group label { display: block; font-size: 0.9em; margin-bottom: 5px; color: #555; }
+        .input-group input, .input-group select { width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; background-color: #fffje0; }
+        .input-group input:focus { border-color: #3498db; outline: none; }
+        .section-title { font-weight: bold; margin-top: 20px; margin-bottom: 10px; border-bottom: 1px solid #eee; padding-bottom: 5px; color: #2980b9; }
+        
+        /* Excel-like yellow inputs */
+        input.user-input { background-color: #ffffcc; border: 1px solid #dcdcdc; }
+        
+        .results { font-family: monospace; }
+        .result-row { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px dashed #eee; }
+        .result-val { font-weight: bold; color: #27ae60; }
+        .result-val.error { color: #c0392b; }
+        
+        canvas { width: 100%; height: 400px; border: 1px solid #ccc; background: #eef2f5; border-radius: 4px; }
+        
+        .btn-group { grid-column: 1 / -1; text-align: center; margin-bottom: 20px; }
+        button { padding: 10px 20px; margin: 0 5px; cursor: pointer; background: #3498db; color: white; border: none; border-radius: 4px; font-size: 1em; }
+        button:hover { background: #2980b9; }
+        button.secondary { background: #95a5a6; }
+        button.secondary:hover { background: #7f8c8d; }
+
+        @media (max-width: 800px) {
+            .container { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Eurocode 7 Foundation Calculator</h1>
+    
+    <div class="btn-group">
+        <button onclick="loadPreset(1)">Load Case 1</button>
+        <button onclick="loadPreset(2)">Load Case 2</button>
+    </div>
+
+    <div class="panel">
+        <h2 style="margin-top:0;">Input Parameters</h2>
+        <div style="font-size: 0.85em; color: #666; margin-bottom: 10px;">Fields highlighted in yellow are editable.</div>
+
+        <div class="section-title">Geometry</div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+            <div class="input-group">
+                <label>Footing Width, B (m)</label>
+                <input type="number" id="B" class="user-input" value="1.0" step="0.1" oninput="update()">
+            </div>
+            <div class="input-group">
+                <label>Footing Length, L (m)</label>
+                <input type="number" id="L" class="user-input" value="2.0" step="0.1" oninput="update()">
+            </div>
+            <div class="input-group">
+                <label>Footing Thickness (m)</label>
+                <input type="number" id="Thick" class="user-input" value="0.3" step="0.1" oninput="update()">
+            </div>
+            <div class="input-group">
+                <label>Depth from top, D (m)</label>
+                <input type="number" id="D_top" class="user-input" value="0.9" step="0.1" oninput="update()">
+            </div>
+        </div>
+
+        <div class="section-title">Loads (Characteristic)</div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+            <div class="input-group">
+                <label>Vertical Load, V (kN)</label>
+                <input type="number" id="V_k" class="user-input" value="1200" step="10" oninput="update()">
+            </div>
+            <div class="input-group">
+                <label>Moment, M (kNm)</label>
+                <input type="number" id="M_k" class="user-input" value="0" step="10" oninput="update()">
+            </div>
+        </div>
+
+        <div class="section-title">Ground Conditions</div>
+        <div class="input-group">
+            <label>GWT Depth from Ground Surface (m)</label>
+            <input type="number" id="GWT" class="user-input" value="1.2" step="0.1" oninput="update()">
+        </div>
+        
+        <div style="background: #fafafa; padding: 10px; border-radius: 4px; margin-bottom: 10px;">
+            <div style="font-weight: bold; font-size: 0.9em; margin-bottom: 5px;">Layer 1 (Above Base)</div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5px;">
+                <div class="input-group">
+                    <label>Gamma (kN/m³)</label>
+                    <input type="number" id="gamma1" class="user-input" value="17.5" step="0.5" oninput="update()">
+                </div>
+                </div>
+        </div>
+
+        <div style="background: #fafafa; padding: 10px; border-radius: 4px;">
+            <div style="font-weight: bold; font-size: 0.9em; margin-bottom: 5px;">Layer 2 (Bearing Stratum)</div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5px;">
+                <div class="input-group">
+                    <label>Gamma (kN/m³)</label>
+                    <input type="number" id="gamma2" class="user-input" value="19.0" step="0.5" oninput="update()">
+                </div>
+                <div class="input-group">
+                    <label>c' (kPa)</label>
+                    <input type="number" id="c2" class="user-input" value="0" step="1" oninput="update()">
+                </div>
+                <div class="input-group">
+                    <label>Phi' (deg)</label>
+                    <input type="number" id="phi2" class="user-input" value="35" step="1" oninput="update()">
+                </div>
+            </div>
+        </div>
+
+        <div class="section-title">Partial Factors</div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+            <div class="input-group">
+                <label>Load Factor (Permanent)</label>
+                <input type="number" id="gamma_G" class="user-input" value="1.35" step="0.05" oninput="update()">
+            </div>
+            <div class="input-group">
+                <label>Resistance Model Factor</label>
+                <input type="number" id="gamma_Rv" class="user-input" value="1.0" step="0.05" oninput="update()">
+            </div>
+             <div class="input-group">
+                <label>Material Factor (tan phi)</label>
+                <input type="number" id="gamma_phi" class="user-input" value="1.0" step="0.05" oninput="update()">
+            </div>
+             <div class="input-group">
+                <label>Material Factor (c')</label>
+                <input type="number" id="gamma_c" class="user-input" value="1.0" step="0.05" oninput="update()">
+            </div>
+        </div>
+
+    </div>
+
+    <div class="panel">
+        <h2 style="margin-top:0;">Visualization & Results</h2>
+        <canvas id="visualCanvas" width="500" height="400"></canvas>
+        
+        <div class="section-title">Calculation Results</div>
+        <div class="results">
+            <div class="result-row"><span>Total Design Load (Vd)</span><span id="res_Vd" class="result-val">0 kN</span></div>
+            <div class="result-row"><span>Design Moment (Md)</span><span id="res_Md" class="result-val">0 kNm</span></div>
+            <div class="result-row"><span>Eccentricity (e)</span><span id="res_e" class="result-val">0 m</span></div>
+            <div class="result-row"><span>Effective Width (B')</span><span id="res_B_prime" class="result-val">0 m</span></div>
+            <div class="result-row"><span>Effective Length (L')</span><span id="res_L_prime" class="result-val">0 m</span></div>
+            <div class="result-row"><span>Design Friction Angle (phi_d)</span><span id="res_phi_d" class="result-val">0 °</span></div>
+            <div class="result-row"><span>Ult. Bearing Capacity (q_ult)</span><span id="res_qult" class="result-val">0 kPa</span></div>
+            <div class="result-row"><span>Design Resistance (Rd)</span><span id="res_Rd" class="result-val">0 kN</span></div>
+            <div class="result-row"><span>Utilization (Vd / Rd)</span><span id="res_util" class="result-val">0 %</span></div>
+            <div class="result-row" style="border:none; margin-top:10px;"><span id="status_msg" style="font-weight:bold; font-size:1.2em;"></span></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // Constants
+    const gamma_conc = 24.0; 
+    const gamma_water = 9.81;
+
+    function getVal(id) {
+        return parseFloat(document.getElementById(id).value) || 0;
+    }
+
+    function setVal(id, val) {
+        document.getElementById(id).value = val;
+    }
+
+    function loadPreset(caseNum) {
+        if (caseNum === 1) {
+            setVal('B', 1.0); setVal('L', 2.0); setVal('Thick', 0.3); setVal('D_top', 0.9);
+            setVal('V_k', 1200); setVal('M_k', 0);
+            setVal('GWT', 1.2);
+            setVal('gamma1', 17.5); setVal('gamma2', 19.0); setVal('c2', 0); setVal('phi2', 35);
+            setVal('gamma_G', 1.35); setVal('gamma_Rv', 1.0); setVal('gamma_phi', 1.0); setVal('gamma_c', 1.0);
+        } else {
+            setVal('B', 2.0); setVal('L', 2.5); setVal('Thick', 0.7); setVal('D_top', 1.5);
+            setVal('V_k', 1200); setVal('M_k', 568);
+            setVal('GWT', 3.2); // 1.0m below base (1.5+0.7+1.0 = 3.2)
+            setVal('gamma1', 18.0); setVal('gamma2', 20.0); setVal('c2', 0); setVal('phi2', 32);
+            setVal('gamma_G', 1.35); setVal('gamma_Rv', 1.0); setVal('gamma_phi', 1.0); setVal('gamma_c', 1.0);
+        }
+        update();
+    }
+
+    function calculate() {
+        // Inputs
+        let B = getVal('B');
+        let L = getVal('L');
+        let Thick = getVal('Thick');
+        let D_top = getVal('D_top');
+        let V_k = getVal('V_k');
+        let M_k = getVal('M_k');
+        let GWT = getVal('GWT');
+        
+        let g1 = getVal('gamma1');
+        let g2 = getVal('gamma2');
+        let c2 = getVal('c2');
+        let phi2 = getVal('phi2');
+        
+        let f_G = getVal('gamma_G');
+        let f_Rv = getVal('gamma_Rv');
+        let f_phi = getVal('gamma_phi');
+        let f_c = getVal('gamma_c');
+
+        let D_base = D_top + Thick;
+
+        // --- 1. Design Parameters ---
+        let phi_rad = phi2 * Math.PI / 180;
+        let phi_d_rad = Math.atan(Math.tan(phi_rad) / f_phi);
+        let phi_d = phi_d_rad * 180 / Math.PI;
+        
+        let c_d = c2 / f_c;
+
+        // --- 2. Loads (Self Weight) ---
+        // Soil Weight (Area above footing)
+        // Vol = B * L * D_top.
+        // If GWT is above D_top, need to account for buoyancy?
+        // Simplifying: Assume Bulk Gamma above GWT, Saturated below.
+        // But usually soil above footing is backfill.
+        // Let's assume input Gamma1 is bulk density.
+        let W_soil = (B * L * D_top) * g1; // Simplified
+        let W_conc = (B * L * Thick) * gamma_conc;
+        
+        let V_total_k = V_k + W_soil + W_conc;
+        let V_d = V_total_k * f_G;
+        let M_d = M_k * f_G;
+
+        // --- 3. Eccentricity ---
+        let e = M_d / V_d;
+        // Check max eccentricity (B/2 or L/2)
+        // Assume Moment is along L (since L is usually longer, or user convention)
+        // EC7: e = M / V.
+        // Effective dims
+        let L_prime = L - 2 * e;
+        let B_prime = B;
+        
+        // If e > L/2, failure (tension).
+        // If e is large, maybe swap B and L? 
+        // For this calc, assume M acts on L.
+        if (L_prime < 0) L_prime = 0;
+
+        // --- 4. Bearing Capacity (EC7 Annex D) ---
+        // Factors
+        let Nq = Math.exp(Math.PI * Math.tan(phi_d_rad)) * Math.pow(Math.tan(Math.PI/4 + phi_d_rad/2), 2);
+        let Nc = (Nq - 1) / Math.tan(phi_d_rad);
+        if (phi_d < 0.01) Nc = 5.14; // Undrained
+        let Ngamma = 2 * (Nq - 1) * Math.tan(phi_d_rad);
+
+        // Shape Factors (Rectangular)
+        let sq = 1 + (B_prime / L_prime) * Math.sin(phi_d_rad);
+        let sgamma = 1 - 0.3 * (B_prime / L_prime);
+        let sc = (sq * Nq - 1) / (Nq - 1);
+        if (phi_d < 0.01) sc = 1 + 0.2*(B_prime/L_prime);
+
+        // Overburden q'
+        // Need to integrate stress to D_base.
+        // Handle GWT.
+        // If GWT > D_base: Dry above.
+        // If GWT <= D_base: Dry above GWT, Submerged below GWT (but above base).
+        let q_prime = 0;
+        if (GWT >= D_base) {
+            q_prime = D_base * g1;
+        } else {
+            // GWT is above base.
+            let dry_depth = Math.max(0, GWT);
+            let sub_depth = D_base - dry_depth;
+            q_prime = (dry_depth * g1) + (sub_depth * (g1 - gamma_water)); // Assuming g1 for soil above base
+        }
+
+        // Effective Unit Weight below base (gamma')
+        // If GWT is at or above base: Submerged.
+        // If GWT is deep (> D_base + B): Bulk.
+        // Intermediate: Interpolate.
+        let gamma_eff = 0;
+        let dw = GWT - D_base; // Depth of water below base
+        if (dw <= 0) {
+            // Water at or above base
+            gamma_eff = g2 - gamma_water;
+        } else if (dw >= B_prime) {
+            // Water deep
+            gamma_eff = g2;
+        } else {
+            // Linear Interp
+            let gamma_sub = g2 - gamma_water;
+            gamma_eff = gamma_sub + (dw / B_prime) * (g2 - gamma_sub);
+        }
+
+        // Ultimate Pressure
+        let term_c = c_d * Nc * sc;
+        let term_q = q_prime * Nq * sq;
+        let term_g = 0.5 * gamma_eff * B_prime * Ngamma * sgamma;
+        
+        let q_ult = term_c + term_q + term_g;
+        
+        // Design Resistance
+        // Total Resistance R_d = (q_ult * A') / Gamma_Rv
+        let A_prime = B_prime * L_prime;
+        let R_d_total = (q_ult * A_prime) / f_Rv;
+
+        // Display
+        document.getElementById('res_Vd').innerText = V_d.toFixed(1) + " kN";
+        document.getElementById('res_Md').innerText = M_d.toFixed(1) + " kNm";
+        document.getElementById('res_e').innerText = e.toFixed(3) + " m";
+        document.getElementById('res_B_prime').innerText = B_prime.toFixed(3) + " m";
+        document.getElementById('res_L_prime').innerText = L_prime.toFixed(3) + " m";
+        document.getElementById('res_phi_d').innerText = phi_d.toFixed(2) + " °";
+        document.getElementById('res_qult').innerText = q_ult.toFixed(1) + " kPa";
+        document.getElementById('res_Rd').innerText = R_d_total.toFixed(1) + " kN";
+        
+        let util = (V_d / R_d_total) * 100;
+        let statusEl = document.getElementById('status_msg');
+        document.getElementById('res_util').innerText = util.toFixed(1) + " %";
+        
+        if (util > 100 || isNaN(util)) {
+            statusEl.innerText = "FAIL";
+            statusEl.style.color = "red";
+        } else {
+            statusEl.innerText = "OK";
+            statusEl.style.color = "green";
+        }
+
+        return { B, L, Thick, D_top, D_base, GWT, q_ult, B_prime, L_prime, e };
+    }
+
+    function draw() {
+        let params = calculate();
+        let canvas = document.getElementById('visualCanvas');
+        let ctx = canvas.getContext('2d');
+        let w = canvas.width;
+        let h = canvas.height;
+        
+        ctx.clearRect(0, 0, w, h);
+        
+        // Scaling
+        // We want to fit depth (D_base + B) and Width (L or B + margin)
+        // Let's visualize the Cross Section along L (since M acts there usually)
+        let B_draw = params.L; // Visualizing Length
+        let Depth_draw = params.D_base * 1.5; 
+        if (Depth_draw < 2) Depth_draw = 2;
+        
+        let scaleX = w / (B_draw * 2.5);
+        let scaleY = h / (Depth_draw * 1.5);
+        let scale = Math.min(scaleX, scaleY);
+        
+        let cx = w / 2;
+        let groundY = 50; // pixels from top
+        
+        // Ground
+        ctx.beginPath();
+        ctx.moveTo(0, groundY);
+        ctx.lineTo(w, groundY);
+        ctx.strokeStyle = '#8B4513';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.fillStyle = '#8B4513';
+        ctx.fillText("Ground Level", 10, groundY - 5);
+        
+        // Footing
+        let fx = cx - (params.L * scale / 2);
+        let fy = groundY + (params.D_base - params.Thick) * scale;
+        let fw = params.L * scale;
+        let fh = params.Thick * scale;
+        
+        // Column (Stub)
+        let cw = fw / 4;
+        let ch = (params.D_base - params.Thick) * scale;
+        ctx.fillStyle = '#bdc3c7';
+        ctx.fillRect(cx - cw/2, groundY, cw, ch);
+        
+        // Base
+        ctx.fillStyle = '#95a5a6';
+        ctx.strokeStyle = '#2c3e50';
+        ctx.lineWidth = 2;
+        ctx.fillRect(fx, fy, fw, fh);
+        ctx.strokeRect(fx, fy, fw, fh);
+        
+        // Dimensions
+        ctx.fillStyle = '#333';
+        ctx.font = '12px Arial';
+        // L
+        // ctx.fillText("L = " + params.L + "m", cx, fy + fh + 15);
+        
+        // Water Table
+        let gwtY = groundY + params.GWT * scale;
+        ctx.beginPath();
+        ctx.moveTo(0, gwtY);
+        ctx.lineTo(w, gwtY);
+        ctx.strokeStyle = 'blue';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 5]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'blue';
+        ctx.fillText("Water Table (" + params.GWT + "m)", 10, gwtY - 5);
+        
+        // Load Arrow
+        // Center of pressure is eccentric
+        let ecc_px = params.e * scale;
+        let loadX = cx + ecc_px;
+        let loadY = groundY; 
+        
+        // Draw V
+        ctx.beginPath();
+        ctx.moveTo(cx, groundY - 40);
+        ctx.lineTo(cx, groundY);
+        ctx.strokeStyle = 'red';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        // Arrowhead
+        ctx.beginPath();
+        ctx.moveTo(cx - 5, groundY - 10);
+        ctx.lineTo(cx, groundY);
+        ctx.lineTo(cx + 5, groundY - 10);
+        ctx.stroke();
+        ctx.fillStyle = 'red';
+        ctx.fillText("V", cx + 5, groundY - 20);
+        
+        // Effective Area visualization (Green line at base)
+        let eff_L_px = params.L_prime * scale;
+        // Centered at loadX? No, effective area is centered on the load result.
+        // Actually, Meyerhof distribution is rectangular under effective width.
+        // It extends from the compressed edge.
+        // Compressed edge is in direction of Moment.
+        // If e > 0, moment moves load to right (visual).
+        // Compressed edge is Right edge.
+        // Rect extends from Right edge inwards by L'.
+        // Wait, L' = L - 2e.
+        // Load is at L/2 + e.
+        // Dist from Right Edge = L/2 - e.
+        // L' = 2 * (L/2 - e). Correct.
+        // So Effective Area is centered at the Load Point.
+        // Let's draw it in green on the bottom of footing.
+        
+        // Actually, let's just draw the effective width on the bottom
+        let effStart = cx + ecc_px - (eff_L_px / 2);
+        ctx.fillStyle = 'rgba(46, 204, 113, 0.5)';
+        ctx.fillRect(effStart, fy + fh, eff_L_px, 5);
+        ctx.fillText("Effective Area", effStart, fy + fh + 20);
+        
+        // Eccentricity
+        if (Math.abs(params.e) > 0.01) {
+            ctx.beginPath();
+            ctx.moveTo(cx, fy + fh/2);
+            ctx.lineTo(cx + ecc_px, fy + fh/2);
+            ctx.strokeStyle = 'purple';
+            ctx.stroke();
+            ctx.fillStyle = 'purple';
+            ctx.fillText("e=" + params.e.toFixed(2), cx + ecc_px/2, fy + fh/2 - 5);
+        }
+
+    }
+
+    function update() {
+        calculate();
+        draw();
+    }
+
+    // Init
+    window.onload = function() {
+        update();
+    }
+</script>
+
+</body>
+</html>
+"""
+
+with open("Shallow_Foundation_Calculator.html", "w") as f:
+    f.write(html_code)
+
+print("Interactive Calculator Created")
